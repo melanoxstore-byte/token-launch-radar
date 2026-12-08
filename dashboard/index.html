@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — protocols with no token yet, ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="dot" aria-hidden="true"></span>
+      <div><h1>TOKEN LAUNCH RADAR</h1>
+      <p class="sub">Every protocol with no token yet, ranked by what its launch would be worth — and how to farm it.</p></div>
+    </div>
+    <div class="meta" id="meta">Loading snapshot…</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="stats" id="stats" aria-label="Board summary"></section>
+
+  <section class="panel controls" aria-label="Filters">
+    <div class="row">
+      <label>Search <input id="q" type="search" placeholder="Protocol name or slug…" autocomplete="off"></label>
+      <label>Category <select id="cat"><option value="">All categories</option></select></label>
+      <label>Chain <select id="chain"><option value="">All chains</option></select></label>
+      <label>Board <select id="status">
+        <option value="">All 200 rows</option>
+        <option value="watchlist">Watchlist only (40)</option>
+        <option value="early">Early finds only</option>
+      </select></label>
+      <label>Min TVL <select id="mintvl">
+        <option value="0">Any TVL</option>
+        <option value="50000000">$50M+</option>
+        <option value="100000000">$100M+</option>
+        <option value="500000000">$500M+</option>
+      </select></label>
+      <label>Sort by <select id="sort">
+        <option value="rank">Rank (implied value)</option>
+        <option value="tvl">TVL</option>
+        <option value="growth">7-day growth</option>
+        <option value="age">Age (oldest first)</option>
+        <option value="name">Name A–Z</option>
+      </select></label>
+      <button id="liveToggle" type="button">Live tokens</button>
+    </div>
+    <p class="hint" id="count"></p>
+  </section>
+
+  <section class="panel" id="boardPanel" aria-label="Ranked board">
+    <table id="board">
+      <thead><tr>
+        <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="category">Category</th>
+        <th data-k="chains">Chains</th><th data-k="tvl" class="num">TVL</th><th data-k="growth" class="num">7d</th>
+        <th data-k="age" class="num">Age</th><th data-k="value" class="num">Implied value</th><th class="num">Multiple</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="hint" id="tableHint"></p>
+  </section>
+
+  <section class="panel" id="livePanel" hidden aria-label="Live tokens">
+    <h2>Already trading — the market's own values</h2>
+    <p>These protocols already have a token, so the radar never ranks them as launches. They are the comparables the multiples come from.</p>
+    <table><thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">mcap / TVL</th></tr></thead>
+    <tbody id="liveRows"></tbody></table>
+  </section>
+
+  <section class="panel" id="detailPanel" hidden aria-label="Protocol detail"></section>
+
+  <section class="panel" id="sandboxPanel" aria-label="Model sandbox">
+    <h2>Model sandbox — change the weights, watch the board move</h2>
+    <p class="hint">The submitted board uses growth weight <b id="gwBase"></b> and maturity range <b id="mrBase"></b>. Move a slider to re-rank live; the table above follows. Nothing here changes the submitted board.</p>
+    <div class="row sliders">
+      <label>Growth weight <input id="gw" type="range" min="0" max="1" step="0.05" value="0.5"> <output id="gwOut"></output></label>
+      <label>Maturity range <input id="mr" type="range" min="0" max="0.6" step="0.05" value="0.3"> <output id="mrOut"></output></label>
+      <button id="resetModel" type="button">Reset to submitted model</button>
+    </div>
+    <p class="hint" id="sandboxNote"></p>
+  </section>
+
+  <section class="panel" id="method" aria-label="How the value is worked out">
+    <h2>How the value is worked out</h2>
+    <p><b>Implied value = TVL × category multiple × growth × maturity.</b> The multiple is the category's median market-cap/TVL among live-token protocols in this same snapshot (at least 3 comparables, else the global median), clamped to 0.05–1.50. Growth clamps the 7-day TVL change to −50…+100% and halves its effect. Maturity rises from 0.70 for a newborn protocol to 1.00 after three years with no token — a long wait with no token is worth more, not less, because the launch, when it comes, prices years of traction. No protocol name is ever special-cased: one function scores all 200 rows.</p>
+    <h3>Category multiples in this snapshot</h3>
+    <div class="mults" id="mults"></div>
+    <h3>Read this board honestly</h3>
+    <p>“Records no token” means DefiLlama's record carries no token for the protocol — never that it has none. A protocol on this board may still have a token its record does not carry. Implied value is this entry's own claim from the snapshot's figures, not a prediction of whether or when a token is issued, and not investment advice. Farm steps name what each step costs and how long it takes; never pay to claim an airdrop.</p>
+    <p class="src" id="src"></p>
+  </section>
+</main>
+<footer class="wrap"><p>Token Launch Radar · model <span id="mver"></span> · built for the make.fun bounty “Build the best token launch radar”.</p></footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
