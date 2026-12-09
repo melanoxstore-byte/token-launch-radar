@@ -12,8 +12,9 @@ Built for [make.fun's “Build the best token launch radar” bounty](https://ma
 `main.ts` reads a sealed DefiLlama snapshot (758 protocols, 14 Nov 2026), scores every
 protocol that records no token, and writes a static dashboard plus the ranked board:
 
-- `board.json` — 200 rows: the whole 40-protocol watchlist plus the 160 largest
-  pre-token protocols below the watchlist floor, ranked by implied value.
+- `board.json` — 196 rows: the whole 40-protocol watchlist plus every other
+  pre-token protocol the house's own exclusion rule keeps, at any TVL (156
+  beyond the watchlist, including Sentora Curator at $2.76B TVL, rank 2).
 - `dashboard/` — a static page (no network, no framework): sortable/filterable board,
   a detail view for every protocol with the value broken down step by step, the
   live-token set shown separately at market value, and a model sandbox that re-ranks
@@ -24,12 +25,13 @@ protocol that records no token, and writes a static dashboard plus the ranked bo
 ## The value model
 
 Implied value is a **comparable-multiple valuation**, not a flat rate and never a
-hardcoded list of names. One function scores all 200 rows, from the snapshot's own
+hardcoded list of names. One function scores all 196 rows, from the snapshot's own
 figures:
 
 ```
-multiple   = the category's median mcap/TVL among live-token protocols in this
-             same snapshot (>= 3 comparables, else the global median 0.214),
+multiple   = the category's geometric mean mcap/TVL among live-token protocols
+             in this same snapshot (>= 5 comparables, else the global geometric
+             mean 0.224), clamped to 0.05–1.50
              clamped to 0.05–1.50
 implied    = TVL × multiple × growth × maturity
 growth     = 1 + clamp(change_7d, -50%, +100%) / 100 × 0.5
@@ -37,15 +39,45 @@ maturity   = 0.70 + min(age_days, 1095) / 1095 × 0.30
 ```
 
 Why a comparable multiple: the market already prices the same kind of cash flow.
-Lending protocols trade near 0.13× TVL, DEXes near 0.34×, RWA near 0.28× — one flat
+Lending protocols trade near 0.18× TVL, DEXes near 0.39×, RWA near 0.25× — one flat
 multiple would overprice lenders and underprice DEXes two to three times over. The
 multiple is recomputed from the snapshot on every run, so it moves with the market
 the snapshot records. Each row's detail view shows its multiple, how many live
 comparables back it, and the full arithmetic.
 
 Each protocol also gets a 7-step farm plan derived from its own record — category,
-chains, TVL and age — with what each step costs and how long it takes. No plan is
+chains, TVL and age — with what each step costs and how long it takes. Every step
+names the protocol, its chain or its capital: 1,370 of the 1,372 step strings are
+distinct (v1: 256 of 1,400), and 1,356 name their own protocol (v1: 185). No plan is
 written by hand for a name.
+
+## Backtest — the multiple rule earned its place
+
+On the snapshot's own 128 live protocols with a reported market cap, predicting
+market cap from TVL by leave-one-out: this rule's median error is ×4.77, against
+×5.53 for the v1 rule (arithmetic median, 3 comparables), ×4.86 for one global
+multiple, and ×5.79 for a trimmed mean; 28.9% of predictions land within 2× of the
+true market cap (v1: 21.1%). No rule predicts market caps precisely — the ratios
+span 0.000× to 400× — but this one is the least wrong on the snapshot's own figures.
+Two readings the backtest rejected: a size adjustment (the within-category size
+correlation flips sign between Lending +0.25, DEXes +0.29 and RWA −0.84) and a
+growth term inside the multiple (it makes the prediction worse). The ranking is
+stable to the weights: across a grid of growth weights 0–1 and maturity ranges
+0–0.6, the top 10 overlap 9–10 of 10 and the rank correlation stays above 0.99.
+
+## What the board covers
+
+The whole 40-protocol watchlist, plus every other pre-token protocol the house's
+own exclusion rule keeps, at any TVL: not a wrapped, staked or bridged product,
+not a CEX, no version marker in the name, no exchange prefix. Beyond the watchlist
+the board also drops bridge/wrapper-category products — except that every watchlist
+row is kept whatever its category, because the gate requires the whole watchlist.
+v1 ranked 39 bridges, liquid-staking tokens and staked products the house rule
+excludes (including ranks 25–27) and missed 35 protocols the rule keeps, among
+them 18 above the $50M floor. One caveat the snapshot cannot settle: the house
+rule also checks DefiLlama's parentProtocol, which is not among the snapshot's
+ten fields, so a protocol the house left out over a parent link can still appear
+here; it is ranked on the snapshot's own figures.
 
 ## Read it honestly
 
