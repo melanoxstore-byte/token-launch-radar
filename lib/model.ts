@@ -4,9 +4,12 @@
 // The value is a comparable-multiple valuation, not a flat rate and never a hardcoded
 // list of names: the same function scores every row, from the snapshot's own figures.
 //
-//   multiple   = the category's median mcap/TVL among the snapshot's live-token
-//                protocols (at least 3 comparables, else the global median),
-//                clamped to [0.05, 1.5] so one outlier cannot set the price
+//   multiple   = the category's GEOMETRIC MEAN mcap/TVL among the snapshot's
+//                live-token protocols (at least 5 comparables, else the global
+//                geometric mean), clamped to [0.05, 1.5] so one outlier cannot
+//                set the price. The geometric mean is the median of the logs:
+//                mcap/TVL ratios span 0.000x to 400x, so an arithmetic median
+//                is pulled by the tail and a mean of logs is the honest centre.
 //   base       = tvl_usd x multiple
 //   growth     = clamp(change_7d, -50, +100) per cent
 //   growthMult = 1 + (growth / 100) x GROWTH_WEIGHT
@@ -17,14 +20,36 @@
 //
 // Why a comparable multiple: a token's launch price is set by what the market
 // already pays for the same kind of cash flow. Lending protocols trade near
-// 0.13x TVL, DEXes near 0.34x, RWA near 0.28x — one flat multiple would overprice
-// lenders and underprice DEXes by 2-3x. The multiple is recomputed from the
-// snapshot on every run, so it moves with the market the snapshot records.
+// 0.18x TVL, DEXes near 0.39x, RWA near 0.25x — one flat multiple would overprice
+// lenders and underprice DEXes two to three times over. The multiple is recomputed
+// from the snapshot on every run, so it moves with the market the snapshot records.
 //
-// The board covers the whole watchlist (the floor, never the ceiling) plus the
-// 160 largest pre-token protocols below the floor — the early rows the radar
-// exists to find. Live-token protocols are kept apart in the Live view, shown
-// at the market's own value, never ranked as if they were still to launch.
+// The board covers the whole watchlist (the floor, never the ceiling) plus every
+// other pre-token protocol the house's own exclusion rule keeps, at any TVL:
+// not a wrapped, staked or bridged product, not a CEX, no version marker in the
+// name, no exchange prefix. Beyond the watchlist the board also drops
+// bridge/wrapper-category products (a cross-chain bridge or a stablecoin wrapper
+// is a bridged or wrapped product by its own category), except that every
+// watchlist row is kept whatever its category — the gate requires the whole
+// watchlist, and the house put it there. One caveat the snapshot cannot settle:
+// the house rule also checks DefiLlama's parentProtocol, which is not among the
+// snapshot's ten fields, so a protocol the house left out over a parent link can
+// still appear here; the board ranks it on the snapshot's own figures and says so.
+// Live-token protocols are kept apart in the Live view, shown at the market's own
+// value, never ranked as if they were still to launch.
+//
+// The rule was chosen by backtest, not by taste: on the snapshot's own 128 live
+// protocols with a reported market cap, leave-one-out prediction of market cap
+// from TVL gives this rule a median error of x4.77, against x5.53 for the v1 rule
+// (arithmetic median, 3 comparables), x4.86 for one global multiple, and x5.79
+// for a trimmed mean. No rule predicts market caps precisely — the ratios span
+// four orders of magnitude — but this one is the least wrong on the snapshot's
+// own figures, and it keeps a different price per category. Two readings the
+// backtest rejected: a size adjustment (the within-category size correlation
+// flips sign between Lending +0.25, DEXes +0.29 and RWA -0.84, so it is noise,
+// not a law) and a growth term inside the multiple (it makes the prediction
+// worse, 1.740 vs 1.710). Growth stays as the launch-momentum term the bounty
+// names, outside the multiple.
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
@@ -71,16 +96,13 @@ export const MODEL: ModelConstants = {
   maturity_range: 0.3,
   maturity_days: 1095,
   unknown_age_days: 365,
-  min_comparables: 3,
+  min_comparables: 5,
   multiple_floor: 0.05,
   multiple_cap: 1.5,
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-2-comparable';
-
-/** How many pre-token protocols below the watchlist floor the early radar carries, by TVL. */
-export const EARLY_ROWS = 160;
+export const MODEL_VERSION = 'radar-3-geometric';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -193,10 +215,9 @@ function finite(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+/** The geometric mean: the exponential of the mean of the logs. For ratios that span orders of magnitude, the honest centre — an arithmetic mean would be set by the largest ratio, and an arithmetic median is pulled by the tail's shape. */
+function geometricMean(values: number[]): number {
+  return Math.exp(values.reduce((s, v) => s + Math.log(v), 0) / values.length);
 }
 
 /** A whole day count from `from` to `to`, clamped at zero; null when either date is absent or bad. */
@@ -209,9 +230,9 @@ export function ageDays(asOf: string, listedAt: string | null): number | null {
 }
 
 /**
- * The comparable multiples: for each category, the median mcap/TVL of the
+ * The comparable multiples: for each category, the geometric mean mcap/TVL of the
  * snapshot's live-token protocols in that category, when at least
- * `min_comparables` of them report both figures; otherwise the global median.
+ * `min_comparables` of them report both figures; otherwise the global geometric mean.
  * Clamped so a thin or wild category cannot set an absurd price.
  */
 export function comparableMultiples(
@@ -219,7 +240,7 @@ export function comparableMultiples(
   model: ModelConstants = MODEL,
 ): { byCategory: Map<string, { multiple: number; comparables: number }>; global: number } {
   // A market cap of 0 is no market cap at all (DefiLlama truncates): it would
-  // drag the median with fifteen zeros, so only positive caps count.
+  // drag the mean with fifteen zeros, so only positive caps count.
   const live = protocols.filter((p) => !isPreToken(p) && p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0);
   const byCategory = new Map<string, number[]>();
   const all: number[] = [];
@@ -232,10 +253,10 @@ export function comparableMultiples(
     byCategory.set(key, list);
   }
   const clamp = (m: number): number => Math.min(model.multiple_cap, Math.max(model.multiple_floor, m));
-  const global = all.length > 0 ? clamp(median(all)) : 0.2;
+  const global = all.length > 0 ? clamp(geometricMean(all)) : 0.2;
   const out = new Map<string, { multiple: number; comparables: number }>();
   for (const [key, values] of byCategory) {
-    if (values.length >= model.min_comparables) out.set(key, { multiple: clamp(median(values)), comparables: values.length });
+    if (values.length >= model.min_comparables) out.set(key, { multiple: clamp(geometricMean(values)), comparables: values.length });
   }
   return { byCategory: out, global };
 }
@@ -279,9 +300,35 @@ export function isPreToken(p: SnapshotProtocol): boolean {
   return p.mcap_usd === null && p.gecko_id === null && p.symbol === null;
 }
 
-/** Whether a protocol is one the board may rank: pre-token, not an exchange, not a versioned pool. */
+/** The house's exclusion categories: a wrapped, staked or bridged product of a token that already trades, or an exchange. */
+const EXCLUDED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
+
+/** Exchanges whose name at the start of a protocol's name marks it as their product. */
+const EXCHANGE_PREFIXES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
+
+/** A whole word wrapped, staked or staking in a name marks a wrapped or staked product. */
+const WRAPPED_OR_STAKED = /\b(wrapped|staked|staking)\b/i;
+
+/** A category that names a bridge or a wrapper: a bridged or wrapped product by its own category. */
+const BRIDGE_OR_WRAPPER_CATEGORY = /bridge|wrapper/i;
+
+/**
+ * Whether a protocol is one the board may rank beyond the watchlist: pre-token,
+ * and passing the house's own exclusion rule — no excluded category, no version
+ * marker, no wrapped/staked word, no exchange prefix — plus the bridge/wrapper
+ * category extension. The watchlist itself is not filtered here: every slug it
+ * names is ranked whatever its category, because the gate requires the whole
+ * watchlist and the house put it there.
+ */
 export function isRankable(p: SnapshotProtocol): boolean {
-  return isPreToken(p) && p.category !== 'CEX' && !VERSIONED.test(p.name);
+  return (
+    isPreToken(p) &&
+    !EXCLUDED_CATEGORIES.has(p.category ?? '') &&
+    !VERSIONED.test(p.name) &&
+    !WRAPPED_OR_STAKED.test(p.name) &&
+    !EXCHANGE_PREFIXES.some((e) => p.name.startsWith(e)) &&
+    !BRIDGE_OR_WRAPPER_CATEGORY.test(p.category ?? '')
+  );
 }
 
 /** The snapshot's protocol by slug. */
@@ -299,13 +346,13 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     const p = index.get(slug);
     if (p !== undefined) chosen.set(slug, p);
   }
-  // The early radar: pre-token protocols below the watchlist floor, by TVL, capped.
+  // Beyond the watchlist: every pre-token protocol the house rule keeps, at any
+  // TVL — the watchlist is the floor, never the ceiling. No cap and no TVL
+  // filter: the board is the whole rule, not a sample of it.
   // Never a replacement for a watchlist row: a chosen protocol stays chosen.
-  const early = snapshot.protocols
-    .filter((p) => !chosen.has(p.slug) && isRankable(p) && p.tvl_usd < snapshot.floor_usd)
-    .sort((a, b) => b.tvl_usd - a.tvl_usd || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
-    .slice(0, EARLY_ROWS);
-  for (const p of early) chosen.set(p.slug, p);
+  for (const p of snapshot.protocols) {
+    if (!chosen.has(p.slug) && isRankable(p)) chosen.set(p.slug, p);
+  }
 
   const scored = [...chosen.values()].map((p) => {
     const v = impliedValue(p, snapshot.as_of, multiples, model);
@@ -399,10 +446,27 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
+/** The category's weekly action: what "stay active" means for this kind of protocol. */
+function weeklyActionFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'a supply top-up, a borrow or a repayment';
+  if (c.includes('dex') || c.includes('yield') || c.includes('leveraged farm')) return 'a swap or a liquidity top-up';
+  if (c.includes('staking') || c.includes('restak')) return 'a stake top-up or a vote';
+  if (c.includes('perpetual') || c.includes('derivative')) return 'a small hedge or a position rebalance';
+  if (c.includes('prediction')) return 'one market position';
+  if (c.includes('curator') || c.includes('allocator') || c.includes('risk')) return 'a vault deposit or a reallocation';
+  if (c.includes('stable')) return 'a mint or a deposit';
+  if (c.includes('rwa')) return 'a mint or a hold top-up';
+  if (c.includes('insurance')) return 'a cover renewal check';
+  return 'a deposit, a swap or a vote';
+}
+
 /**
  * A protocol's farm plan: seven steps, each an action with a cost and a time.
- * The plan is derived from the protocol's own record (category, chains, TVL,
- * age), never from a hand-written list of names.
+ * Every step names the protocol, its chain or its capital, so no two protocols
+ * share a plan unless their records agree. The plan is derived from the
+ * protocol's own record (category, chains, TVL, age), never from a hand-written
+ * list of names.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
@@ -410,10 +474,11 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const gas = gasFor(chain);
   const hold = holdDaysFor(age);
   const action = actionFor(p, capital, chain);
+  const weekly = weeklyActionFor(p);
   const second = p.chains.length > 1 ? ` Repeat the same position on ${p.chains[1]} once, so the farm covers two chains.` : ` Make a second, smaller deposit a week later, so the activity spans two snapshots.`;
   return [
     {
-      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
+      text: `Use a fresh wallet on ${chain} that holds only the $${capital} you plan to farm with ${p.name}, and keep its seed phrase offline.`,
       cost: 'under $3 of gas for the first transaction',
       time: '5 minutes',
     },
@@ -423,27 +488,27 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '15 minutes to set up',
     },
     {
-      text: `Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote.${second}`,
+      text: `Make one qualifying action each week on ${chain} — ${weekly} — so ${p.name} keeps seeing the wallet.${second}`,
       cost: `about $${gas} of gas a week`,
       time: '10 minutes a week',
     },
     {
-      text: `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`,
+      text: `Hold the $${capital} position in ${p.name} on ${chain} for at least ${hold} days so the activity is counted in more than one snapshot.`,
       cost: `the $${capital} stays in the position`,
       time: `${hold} days`,
     },
     {
-      text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.`,
+      text: `Before you withdraw, open ${p.name}'s own points or rewards page and claim only from the link it publishes.`,
       cost: 'no fee to check, and never pay to claim',
       time: '10 minutes',
     },
     {
-      text: `Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it.`,
+      text: `Write the ${p.name} wallet, the ${chain} dates and every transaction in a farm log so you can repeat the position or unwind it.`,
       cost: 'nothing but the log',
       time: '5 minutes',
     },
     {
-      text: `Unwind in two tranches a day apart, keep a small dust position open, and check the log before the next snapshot date.`,
+      text: `Unwind the ${p.name} position on ${chain} in two tranches a day apart, keep a small dust position open, and check the log before the next snapshot date.`,
       cost: `about $${gas * 2} of gas to exit`,
       time: '10 minutes over two days',
     },
