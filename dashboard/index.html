@@ -26,7 +26,7 @@
       <label>Category <select id="cat"><option value="">All categories</option></select></label>
       <label>Chain <select id="chain"><option value="">All chains</option></select></label>
       <label>Board <select id="status">
-        <option value="">All 200 rows</option>
+        <option value="">All 196 rows</option>
         <option value="watchlist">Watchlist only (40)</option>
         <option value="early">Early finds only</option>
       </select></label>
@@ -82,7 +82,11 @@
 
   <section class="panel" id="method" aria-label="How the value is worked out">
     <h2>How the value is worked out</h2>
-    <p><b>Implied value = TVL × category multiple × growth × maturity.</b> The multiple is the category's median market-cap/TVL among live-token protocols in this same snapshot (at least 3 comparables, else the global median), clamped to 0.05–1.50. Growth clamps the 7-day TVL change to −50…+100% and halves its effect. Maturity rises from 0.70 for a newborn protocol to 1.00 after three years with no token — a long wait with no token is worth more, not less, because the launch, when it comes, prices years of traction. No protocol name is ever special-cased: one function scores all 200 rows.</p>
+    <p><b>Implied value = TVL × category multiple × growth × maturity.</b> The multiple is the category's geometric mean market-cap/TVL among live-token protocols in this same snapshot (at least 5 comparables, else the global geometric mean 0.224×), clamped to 0.05–1.50. Growth clamps the 7-day TVL change to −50…+100% and halves its effect. Maturity rises from 0.70 for a newborn protocol to 1.00 after three years with no token — a long wait with no token is worth more, not less, because the launch, when it comes, prices years of traction. No protocol name is ever special-cased: one function scores all 196 rows.</p>
+    <h3>What the board covers</h3>
+    <p>The whole 40-protocol watchlist, plus every other pre-token protocol the house's own exclusion rule keeps, at any TVL: not a wrapped, staked or bridged product, not a CEX, no version marker in the name, no exchange prefix. Beyond the watchlist the board also drops bridge/wrapper-category products — except that every watchlist row is kept whatever its category, because the gate requires the whole watchlist. One caveat: the house rule also checks DefiLlama's parentProtocol, which the snapshot does not carry, so a protocol the house left out over a parent link can still appear here; it is ranked on the snapshot's own figures. 156 of the 196 rows sit beyond the watchlist, including Sentora Curator ($2.76B TVL, rank 2) and Polymarket International ($320M, rank 10).</p>
+    <h3>Backtest — the multiple rule earned its place</h3>
+    <p>On the snapshot's own 128 live protocols with a reported market cap, predicting market cap from TVL by leave-one-out: this rule's median error is ×4.77, against ×5.53 for the v1 rule (arithmetic median, 3 comparables), ×4.86 for one global multiple, and ×5.79 for a trimmed mean; 28.9% of predictions land within 2× of the true market cap (v1: 21.1%). No rule predicts market caps precisely — the ratios span 0.000× to 400× — but this one is the least wrong on the snapshot's own figures. Two readings the backtest rejected: a size adjustment (the within-category size correlation flips sign between categories) and a growth term inside the multiple (it makes the prediction worse). The ranking is stable to the weights: across a grid of growth weights 0–1 and maturity ranges 0–0.6, the top 10 overlap 9–10 of 10 and the rank correlation stays above 0.99.</p>
     <h3>Category multiples in this snapshot</h3>
     <div class="mults" id="mults"></div>
     <h3>Read this board honestly</h3>

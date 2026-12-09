@@ -5,11 +5,13 @@
 //
 // The value model, as the methodology section states it and the sandbox runs it:
 //   implied = TVL x category multiple x growth x maturity
-//   multiple = the category's median mcap/TVL among live-token protocols in this
-//     same snapshot (>= 3 comparables, else the global median), clamped 0.05-1.50
+//   multiple = the category's geometric mean mcap/TVL among live-token protocols
+//     in this same snapshot (>= 5 comparables, else the global geometric mean),
+//     clamped 0.05-1.50 — the geometric mean is the median of the logs, the honest
+//     centre for ratios that span 0.000x to 400x
 //   growth   = 1 + clamp(change_7d, -50, +100) / 100 x growth_weight
 //   maturity = maturity_floor + min(age_days, 1095) / 1095 x maturity_range
-// No protocol name is ever special-cased: one function scores all 200 rows, and
+// No protocol name is ever special-cased: one function scores all 196 rows, and
 // the sandbox below re-runs that same function on the same rows.
 
 (function () {
@@ -46,9 +48,9 @@
   $('stats').innerHTML =
     stat(moneyFull(top.implied_value_usd), 'Top implied value', top.name + ' · rank 1') +
     stat(String(DATA.watchlist_size), 'Watchlist protocols', '≥ ' + money(DATA.floor_usd) + ' TVL, no token recorded') +
-    stat(String(DATA.board_size), 'Rows on the board', DATA.early_size + ' early finds below the floor') +
+    stat(String(DATA.board_size), 'Rows on the board', DATA.early_size + ' beyond the watchlist') +
     stat(String(DATA.live_size), 'Live tokens set aside', 'shown at market value, never ranked') +
-    stat(DATA.categories.length + ' categories', 'Priced by comparables', 'median mcap/TVL per category');
+    stat(DATA.categories.length + ' categories', 'Priced by comparables', 'geometric mean mcap/TVL per category');
   function stat(b, s, sm) { return '<div class="stat"><b>' + esc(b) + '</b><span>' + esc(s) + '</span><small>' + esc(sm) + '</small></div>'; }
   $('mults').innerHTML = DATA.categories.map(function (c) {
     return '<div><b>' + c.multiple.toFixed(3) + '×</b> ' + esc(c.name || 'Uncategorised') + ' · ' + c.comparables + ' live</div>';
@@ -182,7 +184,7 @@
     panel.innerHTML =
       '<div class="detail-head"><div><h2>#' + r.rank + ' · ' + esc(r.name) + '</h2>' +
       '<p class="hint" style="margin-top:4px">' + esc(r.slug) + ' · ' + esc(r.category || 'Uncategorised') + ' · ' +
-      esc(r.chains.join(', ') || 'no chain listed') + ' · ' + (r.watchlist ? 'on the watchlist' : 'early find below the watchlist floor') +
+      esc(r.chains.join(', ') || 'no chain listed') + ' · ' + (r.watchlist ? 'on the watchlist' : 'beyond the watchlist') +
       ' · records no token</p></div>' +
       '<button type="button" class="ghost" id="backBtn">← Back to the board</button></div>' +
       '<div class="kv">' +
